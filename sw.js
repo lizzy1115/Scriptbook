@@ -1,5 +1,5 @@
 /* Scriptbook service worker — 离线可用 */
-const CACHE = 'scriptbook-v1';
+const CACHE = 'scriptbook-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,9 @@ const ASSETS = [
   './app.js',
   './manifest.webmanifest',
   './icon.svg',
+  './icon-180.png',
+  './icon-192.png',
+  './icon-512.png',
 ];
 
 self.addEventListener('install', (e) => {
