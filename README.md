@@ -25,12 +25,14 @@
 
 ```powershell
 cd D:\Users\lizzy\Works\Projects\GitHub\EnglishLearning
-python -m http.server 8123
+node serve.js
 ```
 
 浏览器打开 <http://127.0.0.1:8123>
 
-> 直接双击 `index.html` 也能看界面，但浏览器会限制本地文件的数据存储，务必用上面的 http 方式。
+> ⚠️ 不要用 `python -m http.server` 预览。这台机器的注册表把 `.js` 的 MIME 登记成了 `text/plain`，浏览器会拒绝执行模块脚本，页面就是白屏。`serve.js` 里显式指定了正确的 `Content-Type`，专为绕开这个问题。
+>
+> 也不要用双击 `index.html`（file://）的方式，存储和缓存行为会不正常。
 
 ## 发布到手机（GitHub Pages，免费）
 

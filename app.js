@@ -946,7 +946,13 @@ window.addEventListener('hashchange', () => {
   render();
 });
 
-render();
+function bootError(err) {
+  const msg = (err && (err.stack || err.message)) || String(err);
+  app().innerHTML = `<div style="padding:24px 18px;font:13px/1.7 ui-monospace,Menlo,Consolas,monospace;color:#b4513f;white-space:pre-wrap;word-break:break-word">启动失败，请把这段文字截图给助手：\n\n${esc(msg)}</div>`;
+}
+window.addEventListener('unhandledrejection', (e) => bootError(e.reason));
+
+render().catch(bootError);
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
