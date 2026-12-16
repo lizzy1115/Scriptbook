@@ -55,6 +55,24 @@ node serve.js
 - 换设备时用「导入数据」恢复
 - 后续版本会加 GitHub 仓库自动同步，届时两端可共用一份数据
 
+## 推送需要代理
+
+国内直连 `github.com:443` 会被重置，而 git **不会**自动使用 Windows 的系统代理，所以本仓库单独配了：
+
+```powershell
+git config --local http.proxy http://127.0.0.1:20890
+git config --local https.proxy http://127.0.0.1:20890
+```
+
+`20890` 来自本机 VPN 客户端。换了客户端或端口，把这两行里的端口改掉即可重新推送。
+不开 VPN 时 `git push` 会超时，但这只影响更新代码——已经发布的网站和装好的 App 完全不受影响，因为它们是离线的。
+
+## 数据安全
+
+- 仓库里**只有代码**，台词数据全部存在浏览器本地 IndexedDB，代码里没有任何上传逻辑
+- `.gitignore` 排除了 `scriptbook-*.json` 导出备份；`.git/hooks/pre-commit` 会在提交时二次拦截
+- 仓库无 LICENSE，默认「保留所有权利」；Issues / Pull requests / Projects / Wiki 均已关闭
+
 ## 文件说明
 
 | 文件 | 作用 |
