@@ -2,3 +2,7 @@ Thumbs.db
 .DS_Store
 node_modules/
 
+# 台词本导出备份：绝不提交
+scriptbook-*.json
+data/
+*.local.json
