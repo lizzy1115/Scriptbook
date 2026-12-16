@@ -1,5 +1,5 @@
 /* Scriptbook service worker — 离线可用 */
-const CACHE = 'scriptbook-v3';
+const CACHE = 'scriptbook-v4';
 const ASSETS = [
   './',
   './index.html',
