@@ -12,6 +12,14 @@ const COLORS = ['#c9755b', '#5b7fc9', '#4f9d7e', '#a86bb5', '#c9a227', '#4f9ec9'
 const colorAt = (i) => COLORS[i % COLORS.length];
 const HAN = /[\u3000-\u303f\u4e00-\u9fa5\uff00-\uffef]+/g;
 
+/** 角色名规范化：去掉首尾空白和各类引号、合并空格、去掉误带的冒号 */
+const normName = (s) =>
+  String(s ?? '')
+    .replace(/^[\s"'“”‘’「」『』《》]+|[\s"'“”‘’「」『』《》]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[:：]\s*$/, '')
+    .trim();
+
 const prefs = {
   get fs() { return +(localStorage.getItem('sb_fs') || 17); },
   set fs(v) { localStorage.setItem('sb_fs', String(v)); },
@@ -129,7 +137,7 @@ function sceneOrder(nodes) {
 
 /* ---------------- 业务：角色 ---------------- */
 async function ensureChar(scriptId, rawName, pool) {
-  const name = String(rawName || '').trim().replace(/\s+/g, ' ');
+  const name = normName(rawName);
   if (!name) return null;
   const key = name.toLowerCase();
   const hit = pool.find((c) => c.name.toLowerCase() === key || (c.aliases || []).some((a) => a.toLowerCase() === key));
@@ -141,7 +149,7 @@ async function ensureChar(scriptId, rawName, pool) {
 }
 
 /* ---------------- 业务：台词行 ---------------- */
-const ROW_RE = /^\s*(?:\[|\()?([A-Za-z][A-Za-z.'\u2019-]*(?:\s+[A-Za-z][A-Za-z.'\u2019-]*){0,2})\s*(?:\]|\))?\s*[:：]\s*(.+)$/;
+const ROW_RE = /^\s*(?:\[|\(|["'“”「」『』])?([A-Za-z][A-Za-z.'\u2019-]*(?:\s+[A-Za-z][A-Za-z.'\u2019-]*){0,2})\s*(?:\]|\)|["'“”「」『』])?\s*[:：]\s*(.+)$/;
 const STAGE_RE = /^\s*[\[\(]\s*(.+?)\s*[\]\)]\s*$/;
 
 /** 把整块文本解析成多行台词 */
@@ -204,7 +212,7 @@ async function updateLine(id, patch) {
 async function setLineSpeaker(lineId, rawName) {
   const l = await dGet('lines', lineId);
   if (!l) return;
-  const name = String(rawName || '').trim();
+  const name = normName(rawName);
   if (!name) {
     l.speakerId = null;
     l.speakerName = '';
@@ -212,6 +220,30 @@ async function setLineSpeaker(lineId, rawName) {
     return;
   }
   const pool = await dIdx('chars', 'scriptId', l.scriptId);
+  const key = name.toLowerCase();
+  const match = pool.find(
+    (c) => c.name.toLowerCase() === key || (c.aliases || []).some((a) => a.toLowerCase() === key)
+  );
+  if (match) {
+    l.speakerId = match.id;
+    l.speakerName = match.name;
+    await dPut('lines', l);
+    return;
+  }
+  // 这行原本挂着一个只被它使用的角色：直接改名，不另建新角色
+  // （避免打错一个字就多出一个角色）
+  if (l.speakerId) {
+    const lines = await dIdx('lines', 'scriptId', l.scriptId);
+    const usedBy = lines.filter((x) => x.speakerId === l.speakerId).length;
+    const old = pool.find((c) => c.id === l.speakerId);
+    if (old && usedBy <= 1) {
+      old.name = name;
+      await dPut('chars', old);
+      l.speakerName = name;
+      await dPut('lines', l);
+      return;
+    }
+  }
   const c = await ensureChar(l.scriptId, name, pool);
   l.speakerId = c.id;
   l.speakerName = c.name;
@@ -637,6 +669,7 @@ function askCharManage(scriptId) {
           <label>新增角色</label>
           <input id="f-char" placeholder="角色名" autocomplete="off">
         </div>
+        <button class="btn ghost" data-act="purge-chars" data-script="${scriptId}" style="width:100%">清理未使用的角色</button>
       </div>
       <div class="dlg-foot">
         <button class="btn ghost" data-act="close">关闭</button>
@@ -730,7 +763,11 @@ document.addEventListener('click', async (e) => {
       location.hash = `#/s/${el.dataset.script || ''}/n/${id}`;
       if (!el.dataset.script) { /* 搜索结果里已带 script */ }
       break;
-    case 'back-script': ui.editing = false; location.hash = `#/s/${id}`; break;
+    case 'back-script':
+      if (ui.editing) await flushSpeakers();
+      ui.editing = false;
+      location.hash = `#/s/${id}`;
+      break;
     case 'go': location.hash = `#/s/${parseHash().script}/n/${id}`; break;
 
     /* --- 新建 --- */
@@ -839,6 +876,7 @@ document.addEventListener('click', async (e) => {
       render();
       break;
     case 'toggle-edit':
+      if (ui.editing) await flushSpeakers();
       ui.editing = !ui.editing;
       if (ui.editing) ui.mask = false;
       render();
@@ -852,6 +890,19 @@ document.addEventListener('click', async (e) => {
     case 'char-manage':
       askCharManage(parseHash().script);
       break;
+    case 'purge-chars': {
+      const scriptId = el.dataset.script;
+      const chars = await dIdx('chars', 'scriptId', scriptId);
+      const lines = await dIdx('lines', 'scriptId', scriptId);
+      const used = new Set(lines.map((l) => l.speakerId).filter(Boolean));
+      let n = 0;
+      for (const c of chars) {
+        if (!used.has(c.id)) { await dDel('chars', c.id); n++; }
+      }
+      await askCharManage(scriptId);
+      toast(n ? `已清理 ${n} 个未使用的角色` : '没有需要清理的角色');
+      break;
+    }
     case 'del-char': {
       await dDel('chars', id);
       const lines = await dIdx('lines', 'scriptId', parseHash().script);
@@ -913,7 +964,8 @@ document.addEventListener('click', async (e) => {
   }
 });
 
-/* 编辑态输入：延迟写库 */
+/* 编辑态输入：只对台词正文延迟写库；角色名等失焦或退出编辑时统一提交，
+   避免打字过程中的半成品被登记成新角色 */
 const timers = new Map();
 document.addEventListener('input', (e) => {
   const t = e.target;
@@ -924,12 +976,26 @@ document.addEventListener('input', (e) => {
     clearTimeout(timers.get(key));
     timers.set(key, setTimeout(() => updateLine(t.dataset.id, { text: t.value }), 450));
   }
-  if (t.classList.contains('spk-in')) {
-    const key = 'spk' + t.dataset.id;
-    clearTimeout(timers.get(key));
-    timers.set(key, setTimeout(() => setLineSpeaker(t.dataset.id, t.value), 450));
+});
+
+document.addEventListener('change', async (e) => {
+  const t = e.target;
+  if (t.classList && t.classList.contains('spk-in')) {
+    await setLineSpeaker(t.dataset.id, t.value);
   }
 });
+
+/** 退出编辑前，把界面上所有角色名一次性落库并比对 */
+async function flushSpeakers() {
+  const inputs = [...document.querySelectorAll('.spk-in')];
+  for (const inp of inputs) {
+    const val = normName(inp.value);
+    const l = await dGet('lines', inp.dataset.id);
+    if (!l) continue;
+    if (val === (l.speakerName || '')) continue;
+    await setLineSpeaker(inp.dataset.id, val);
+  }
+}
 
 /* 顶栏阴影 */
 window.addEventListener('scroll', () => {
