@@ -325,6 +325,7 @@ async function renderShelf() {
       <strong>还没有台词本</strong>
       <p>从一部电影开始。建成之后，把看到的对话一段段录进去，<br>每天读一场，慢慢就背下来了。</p>
       <button class="btn" data-act="new-script">＋ 新建第一本</button>
+      <p style="margin:16px 0 0"><button class="btn ghost" data-act="import" style="font-size:13px;padding:7px 14px">已有备份？导入数据</button></p>
     </div>`;
   } else {
     body = `<div class="cards">` + scripts.map((s) => `
@@ -355,6 +356,10 @@ async function renderShelf() {
       <input id="q" type="search" placeholder="搜索任何一句台词…" value="${esc(ui.q)}" autocomplete="off">
     </div>
     ${body}
+    ${q ? '' : `<div class="reader-foot" style="margin-top:20px">
+      <button class="btn ghost" data-act="export">导出备份</button>
+      <button class="btn ghost" data-act="import">导入数据</button>
+    </div>`}
     <button class="fab" data-act="new-script" aria-label="新建台词本">＋</button>
   `;
 

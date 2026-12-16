@@ -1,5 +1,5 @@
 /* Scriptbook service worker — 离线可用 */
-const CACHE = 'scriptbook-v5';
+const CACHE = 'scriptbook-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -31,9 +31,13 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || !req.url.startsWith(self.location.origin)) return;
 
-  e.respondWith(
-    caches.match(req).then((hit) => {
-      const net = fetch(req)
+  const url = new URL(req.url);
+  // 页面与代码：网络优先，保证每次打开都是最新版；断网时回退缓存
+  const dynamic = req.mode === 'navigate' || /\.(html|js|css|webmanifest)$/.test(url.pathname);
+
+  if (dynamic) {
+    e.respondWith(
+      fetch(req)
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
@@ -41,9 +45,22 @@ self.addEventListener('fetch', (e) => {
           }
           return res;
         })
-        .catch(() => caches.match('./index.html'));
-      // 静态资源走缓存优先，保证秒开与离线
-      return hit || net;
+        .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
+    );
+    return;
+  }
+
+  // 图标等资源：缓存优先，保证离线可用与秒开
+  e.respondWith(
+    caches.match(req).then((hit) => {
+      if (hit) return hit;
+      return fetch(req).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+        }
+        return res;
+      });
     })
   );
 });
