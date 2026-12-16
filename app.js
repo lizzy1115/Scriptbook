@@ -134,7 +134,7 @@ async function ensureChar(scriptId, rawName, pool) {
   const key = name.toLowerCase();
   const hit = pool.find((c) => c.name.toLowerCase() === key || (c.aliases || []).some((a) => a.toLowerCase() === key));
   if (hit) return hit;
-  const c = { id: uid(), scriptId, name, aliases: [], color: colorAt(pool.length) };
+  const c = { id: uid(), scriptId, name, aliases: [], color: colorAt(pool.length), order: pool.length, createdAt: Date.now() };
   await dPut('chars', c);
   pool.push(c);
   return c;
@@ -409,6 +409,7 @@ async function renderReader(script, nodeId) {
     dIdx('chars', 'scriptId', script.id),
     dIdx('nodes', 'scriptId', script.id),
   ]);
+  chars.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   if (!node) { location.hash = `#/s/${script.id}`; return; }
   allLines.sort((a, b) => a.order - b.order);
 
@@ -424,7 +425,7 @@ async function renderReader(script, nodeId) {
       <button class="icon-btn" data-act="back-script" data-id="${script.id}" aria-label="返回目录">‹</button>
       <h1>${esc(node.title)}</h1>
       ${ui.editing
-        ? `<button class="icon-btn on" data-act="toggle-edit" aria-label="完成">完成</button>`
+        ? `<button class="icon-btn on wide" data-act="toggle-edit" aria-label="完成">完成</button>`
         : `<button class="icon-btn" data-act="font" aria-label="字号" style="font-size:14px;font-weight:600">Aa</button>
            <button class="icon-btn ${ui.mask ? 'on' : ''}" data-act="toggle-mask" aria-label="遮词背诵">
              <svg viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/></svg>
@@ -512,7 +513,7 @@ function renderEditor(script, node, lines, chars, nodes, head) {
       ${lines.length ? '' : `<div style="color:var(--muted);font-size:13.5px;padding:18px 0">还没有内容，在下面输入框里开始吧。</div>`}
     </div>
     <div class="composer">
-      <textarea id="composer" placeholder="MIKE: I'm not gonna do it.&#10;（下一行不写名字，自动沿用上一位）&#10;[A door slams shut]"></textarea>
+      <textarea id="composer" placeholder="MIKE: I'm not gonna do it.&#10;不写名字则沿用上一位"></textarea>
       <div class="row">
         <div class="hint">支持 <b>名字: 台词</b> 自动分角色，可整段粘贴</div>
         <button class="btn" data-act="add" data-node="${node.id}">添加</button>
