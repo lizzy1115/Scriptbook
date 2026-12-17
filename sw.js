@@ -1,12 +1,17 @@
-/* Scriptbook service worker — 离线可用 */
-const CACHE = 'scriptbook-v6';
-const ASSETS = [
+/* Scriptbook 离线缓存
+   策略：
+   - 页面导航：缓存优先（秒开），同时后台静默拉新版
+   - 代码（js/css/manifest）：先用缓存立即返回，同时后台更新，下次打开生效
+   - 其他静态资源：缓存优先，未命中再联网
+   先出内容再更新，避免网络慢时长时间黑屏。
+*/
+const CACHE = 'scriptbook-v7';
+const CORE = [
   './',
   './index.html',
   './app.css',
   './app.js',
   './manifest.webmanifest',
-  './icon.svg',
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
@@ -15,7 +20,10 @@ const ASSETS = [
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then((c) => c.addAll(CORE))
+      .catch(() => {})
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -27,40 +35,51 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+function revalidate(req) {
+  return fetch(req)
+    .then((res) => {
+      if (res && res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+      }
+      return res;
+    })
+    .catch(() => null);
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || !req.url.startsWith(self.location.origin)) return;
 
   const url = new URL(req.url);
-  // 页面与代码：网络优先，保证每次打开都是最新版；断网时回退缓存
-  const dynamic = req.mode === 'navigate' || /\.(html|js|css|webmanifest)$/.test(url.pathname);
+  const isNav = req.mode === 'navigate';
+  const isCode = /\.(js|css|webmanifest)$/.test(url.pathname);
 
-  if (dynamic) {
+  if (isNav) {
     e.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
+      caches.open(CACHE).then(async (c) => {
+        const hit = (await c.match(req)) || (await c.match('./index.html'));
+        const net = revalidate(req);
+        if (hit) return hit;
+        return (await net) || fetch(req);
+      })
     );
     return;
   }
 
-  // 图标等资源：缓存优先，保证离线可用与秒开
+  if (isCode) {
+    e.respondWith(
+      caches.open(CACHE).then(async (c) => {
+        const hit = await c.match(req);
+        const net = revalidate(req);
+        if (hit) return hit;
+        return (await net) || fetch(req);
+      })
+    );
+    return;
+  }
+
   e.respondWith(
-    caches.match(req).then((hit) => {
-      if (hit) return hit;
-      return fetch(req).then((res) => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
-        }
-        return res;
-      });
-    })
+    caches.match(req).then((hit) => hit || revalidate(req).then((r) => r || fetch(req)))
   );
 });

@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="./app.css">
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><div class="boot"><div class="boot-logo">Scriptbook</div><div class="boot-sub">台词本 · 加载中…</div></div></div>
 <dialog id="modal"></dialog>
 <script>
   (function () {
@@ -37,10 +37,10 @@
     window.addEventListener('DOMContentLoaded', function () {
       setTimeout(function () {
         var el = document.getElementById('app');
-        if (el && !el.innerHTML.trim()) {
+        if (el && el.querySelector('.boot') && !document.body.dataset.ready) {
           show('app.js 没有执行或加载失败。\n如果是用文件方式（file://）打开的，请改用 http 方式预览。');
         }
-      }, 1800);
+      }, 6000);
     });
   })();
 </script>

@@ -721,28 +721,69 @@ async function exportAll() {
   toast('已导出备份文件');
 }
 
+function readTextFile(f) {
+  return new Promise((resolve, reject) => {
+    try {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result || ''));
+      r.onerror = () => reject(r.error || new Error('文件读取失败'));
+      r.readAsText(f, 'utf-8');
+    } catch (e) {
+      reject(e);
+    }
+  });
+}
+
 function importFile() {
   const inp = document.createElement('input');
   inp.type = 'file';
   inp.accept = '.json,application/json';
+  // iOS 上 file input 必须挂在文档里，change 才会稳定触发
+  inp.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
+  document.body.appendChild(inp);
+
+  let handled = false;
   inp.onchange = async () => {
+    if (handled) return;
+    handled = true;
     const f = inp.files && inp.files[0];
+    setTimeout(() => inp.remove(), 0);
     if (!f) return;
+
+    toast('正在导入…');
     try {
-      const data = JSON.parse(await f.text());
-      if (!data.scripts) throw new Error('格式不对');
-      let n = 0;
-      const putAll = async (st, arr) => { for (const o of arr || []) { await dPut(st, o); n++; } };
-      await putAll('scripts', data.scripts);
+      if (!f.size) throw new Error('文件是空的（可能还没从 iCloud 下载完）');
+      const text = await readTextFile(f);
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        throw new Error('文件不是有效的 JSON');
+      }
+      if (!data || !Array.isArray(data.scripts)) {
+        throw new Error('这不是 Scriptbook 的备份文件');
+      }
+      const putAll = async (st, arr) => {
+        let n = 0;
+        for (const o of arr || []) {
+          if (o && o.id) { await dPut(st, o); n++; }
+        }
+        return n;
+      };
+      const ns = await putAll('scripts', data.scripts);
       await putAll('nodes', data.nodes);
-      await putAll('lines', data.lines);
+      const nl = await putAll('lines', data.lines);
       await putAll('chars', data.chars);
-      toast(`已导入 ${data.scripts.length} 本台词本`);
+      toast(`已导入 ${ns} 本台词本、${nl} 条台词`);
       render();
     } catch (err) {
-      toast('导入失败：' + err.message);
+      const msg = (err && err.message) || String(err);
+      toast('导入失败：' + msg);
+      // toast 可能一闪而过，关键错误再用对话框确认一次
+      setTimeout(() => { try { alert('导入失败：' + msg); } catch (_) {} }, 400);
     }
   };
+
   inp.click();
 }
 
@@ -1060,9 +1101,9 @@ document.addEventListener('pointermove', (e) => {
   e.preventDefault();
 }, { passive: false });
 
-['pointerup', 'pointercancel'].forEach((t) => {
-  document.addEventListener(t, (e) => {
-    if (!barDrag || e.pointerId !== barDrag.id) return;
+['pointerup', 'pointercancel', 'blur'].forEach((t) => {
+  document.addEventListener(t, () => {
+    if (!barDrag) return;
     if (barDrag.moved) barMoved = true;
     barDrag.bar.classList.remove('grabbing');
     barDrag = null;
@@ -1110,7 +1151,7 @@ function bootError(err) {
 }
 window.addEventListener('unhandledrejection', (e) => bootError(e.reason));
 
-render().catch(bootError);
+render().then(() => { document.body.dataset.ready = '1'; }).catch(bootError);
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
