@@ -1002,6 +1002,92 @@ async function flushSpeakers() {
   }
 }
 
+/* ---------- 角色条横向滚动（鼠标拖拽 / 滚轮 / 触摸） ---------- */
+function paintBar(bar) {
+  const max = bar.scrollWidth - bar.clientWidth;
+  if (max <= 1) { bar.style.maskImage = ''; bar.style.webkitMaskImage = ''; return; }
+  const l = bar.scrollLeft > 2;
+  const r = bar.scrollLeft < max - 2;
+  let m;
+  if (l && r) m = 'linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 22px), transparent 100%)';
+  else if (l) m = 'linear-gradient(to right, transparent 0, #000 18px, #000 100%)';
+  else if (r) m = 'linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%)';
+  else m = '';
+  bar.style.maskImage = m;
+  bar.style.webkitMaskImage = m;
+}
+
+function initBars(root) {
+  (root || document).querySelectorAll('.chipbar').forEach((b) => {
+    paintBar(b);
+    if (!b._obs) {
+      b._obs = new ResizeObserver(() => paintBar(b));
+      b._obs.observe(b);
+    }
+  });
+}
+
+const barObserver = new MutationObserver(() => initBars());
+if (app()) barObserver.observe(app(), { childList: true, subtree: true });
+setTimeout(() => initBars(), 0);
+
+document.addEventListener('scroll', (e) => {
+  const t = e.target;
+  if (t && t.classList && t.classList.contains('chipbar')) paintBar(t);
+}, true);
+
+let barDrag = null;
+let barMoved = false;
+
+document.addEventListener('pointerdown', (e) => {
+  const bar = e.target.closest && e.target.closest('.chipbar');
+  if (!bar || e.button > 0) return;
+  if (bar.scrollWidth <= bar.clientWidth + 1) return;
+  barDrag = { bar, id: e.pointerId, x: e.clientX, y: e.clientY, left: bar.scrollLeft, moved: false };
+}, true);
+
+document.addEventListener('pointermove', (e) => {
+  if (!barDrag || e.pointerId !== barDrag.id) return;
+  const dx = e.clientX - barDrag.x;
+  const dy = e.clientY - barDrag.y;
+  if (!barDrag.moved) {
+    if (Math.abs(dx) < 5 || Math.abs(dx) < Math.abs(dy)) return;
+    barDrag.moved = true;
+    barDrag.bar.classList.add('grabbing');
+    try { barDrag.bar.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+  }
+  barDrag.bar.scrollLeft = barDrag.left - dx;
+  e.preventDefault();
+}, { passive: false });
+
+['pointerup', 'pointercancel'].forEach((t) => {
+  document.addEventListener(t, (e) => {
+    if (!barDrag || e.pointerId !== barDrag.id) return;
+    if (barDrag.moved) barMoved = true;
+    barDrag.bar.classList.remove('grabbing');
+    barDrag = null;
+  }, true);
+});
+
+document.addEventListener('click', (e) => {
+  if (!barMoved) return;
+  if (e.target.closest && e.target.closest('.chipbar')) {
+    e.stopPropagation();
+    e.preventDefault();
+  }
+  barMoved = false;
+}, true);
+
+document.addEventListener('wheel', (e) => {
+  const bar = e.target.closest && e.target.closest('.chipbar');
+  if (!bar) return;
+  if (bar.scrollWidth <= bar.clientWidth + 1) return;
+  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  const before = bar.scrollLeft;
+  bar.scrollLeft = before + e.deltaY;
+  if (bar.scrollLeft !== before) e.preventDefault();
+}, { passive: false });
+
 /* 顶栏阴影 */
 window.addEventListener('scroll', () => {
   const tb = document.querySelector('.topbar');

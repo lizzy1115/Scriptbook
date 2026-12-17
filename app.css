@@ -184,9 +184,15 @@ button{font-family:inherit;font-size:15px;cursor:pointer;border:0;background:non
 
 /* ---------- 编辑态 ---------- */
 .chipbar{
-  display:flex;gap:7px;overflow-x:auto;padding:10px 0 12px;
+  display:flex;gap:7px;flex-wrap:nowrap;
+  overflow-x:auto;overflow-y:hidden;
+  padding:10px 0 12px;
   scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  touch-action:pan-y;
+  cursor:grab;
+  user-select:none;-webkit-user-select:none;
 }
+.chipbar.grabbing{cursor:grabbing}
 .chipbar::-webkit-scrollbar{display:none}
 .chip{
   flex:none;padding:7px 13px;border-radius:999px;font-size:13.5px;font-weight:600;
