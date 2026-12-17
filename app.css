@@ -44,6 +44,10 @@ body{
 .boot-logo{font-size:20px;font-weight:700;letter-spacing:.02em}
 .boot-sub{font-size:13px;color:var(--muted)}
 
+.ver{
+  text-align:center;font-size:11px;letter-spacing:.04em;
+  color:var(--muted);opacity:.55;padding:18px 0 4px;
+}
 /* ---------- 顶栏 ---------- */
 .topbar{
   position:sticky;top:0;z-index:20;

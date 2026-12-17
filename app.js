@@ -4,6 +4,7 @@
    ========================================================== */
 
 /* ---------------- 小工具 ---------------- */
+const APP_VER = 'v1.3 · 2026-12-17';
 const $ = (s) => document.querySelector(s);
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -360,6 +361,7 @@ async function renderShelf() {
       <button class="btn ghost" data-act="export">导出备份</button>
       <button class="btn ghost" data-act="import">导入数据</button>
     </div>`}
+    <div class="ver">${APP_VER}</div>
     <button class="fab" data-act="new-script" aria-label="新建台词本">＋</button>
   `;
 
