@@ -1,16 +1,17 @@
-/* Scriptbook 离线缓存
+/* Scriptbook 离线缓存 v9
    策略：
-   - 页面导航：缓存优先（秒开），同时后台静默拉新版
-   - 代码（js/css/manifest）：先用缓存立即返回，同时后台更新，下次打开生效
-   - 其他静态资源：缓存优先，未命中再联网
-   先出内容再更新，避免网络慢时长时间黑屏。
+   - 页面（导航）：网络优先，最多等 1.8 秒；超时或失败立刻用缓存，保证不黑屏
+   - 代码（js/css/manifest）：文件 URL 带版本号，先用缓存秒开，后台拉新版备用
+   - 图标等：缓存优先
+   带版本号的 URL 让浏览器无法命中旧的 HTTP 缓存，更新一定会生效。
 */
-const CACHE = 'scriptbook-v7';
+const CACHE = 'scriptbook-v9';
+const V = '13';
 const CORE = [
   './',
   './index.html',
-  './app.css',
-  './app.js',
+  `./app.css?v=${V}`,
+  `./app.js?v=${V}`,
   './manifest.webmanifest',
   './icon-180.png',
   './icon-192.png',
@@ -35,16 +36,15 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-function revalidate(req) {
-  return fetch(req)
-    .then((res) => {
-      if (res && res.ok) {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
-      }
-      return res;
-    })
-    .catch(() => null);
+function withTimeout(p, ms) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
+function putQuiet(cache, req, res) {
+  try { cache.put(req, res).catch(() => {}); } catch (_) { /* ignore */ }
 }
 
 self.addEventListener('fetch', (e) => {
@@ -56,30 +56,45 @@ self.addEventListener('fetch', (e) => {
   const isCode = /\.(js|css|webmanifest)$/.test(url.pathname);
 
   if (isNav) {
-    e.respondWith(
-      caches.open(CACHE).then(async (c) => {
-        const hit = (await c.match(req)) || (await c.match('./index.html'));
-        const net = revalidate(req);
-        if (hit) return hit;
-        return (await net) || fetch(req);
-      })
-    );
+    e.respondWith((async () => {
+      const c = await caches.open(CACHE);
+      const hit = (await c.match(req)) || (await c.match('./index.html'));
+      try {
+        const res = await withTimeout(fetch(req, { cache: 'no-store' }), 1800);
+        if (res && res.ok) {
+          putQuiet(c, req, res.clone());
+          putQuiet(c, './index.html', res.clone());
+        }
+        return res;
+      } catch (_) {
+        return hit || fetch(req);
+      }
+    })());
     return;
   }
 
   if (isCode) {
-    e.respondWith(
-      caches.open(CACHE).then(async (c) => {
-        const hit = await c.match(req);
-        const net = revalidate(req);
-        if (hit) return hit;
-        return (await net) || fetch(req);
-      })
-    );
+    e.respondWith((async () => {
+      const c = await caches.open(CACHE);
+      const hit = await c.match(req);
+      const net = fetch(req)
+        .then((res) => {
+          if (res && res.ok) putQuiet(c, req, res.clone());
+          return res;
+        })
+        .catch(() => null);
+      if (hit) return hit;
+      return (await net) || fetch(req);
+    })());
     return;
   }
 
   e.respondWith(
-    caches.match(req).then((hit) => hit || revalidate(req).then((r) => r || fetch(req)))
+    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (res && res.ok) {
+        caches.open(CACHE).then((c) => putQuiet(c, req, res.clone()));
+      }
+      return res;
+    }))
   );
 });

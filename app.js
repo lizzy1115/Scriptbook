@@ -4,7 +4,7 @@
    ========================================================== */
 
 /* ---------------- 小工具 ---------------- */
-const APP_VER = 'v1.3 · 2026-12-17';
+const APP_VER = 'v1.4 · 2026-12-17';
 const $ = (s) => document.querySelector(s);
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1083,6 +1083,8 @@ let barDrag = null;
 let barMoved = false;
 
 document.addEventListener('pointerdown', (e) => {
+  // 触摸交给系统原生滚动，带惯性，比脚本拖更顺
+  if (e.pointerType && e.pointerType !== 'mouse') return;
   const bar = e.target.closest && e.target.closest('.chipbar');
   if (!bar || e.button > 0) return;
   if (bar.scrollWidth <= bar.clientWidth + 1) return;
